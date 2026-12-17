@@ -1,0 +1,311 @@
+[
+ {
+  "id": "normalizer-01",
+  "input": "Goa trip under 80k INR",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    "80000"
+   ],
+   [
+    "eq",
+    "currency",
+    "INR"
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-02",
+  "input": "Goa trip, budget ₹1,50,000",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    "150000"
+   ],
+   [
+    "eq",
+    "currency",
+    "INR"
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-03",
+  "input": "Europe trip for ₹2.5 lakh",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    "250000"
+   ],
+   [
+    "eq",
+    "currency",
+    "INR"
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-04",
+  "input": "NYC trip, budget $1500",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    "1500"
+   ],
+   [
+    "eq",
+    "currency",
+    "USD"
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-05",
+  "input": "Plan a trip to Goa in under 5 days",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    null
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-06",
+  "input": "Goa trip around 3 days, budget 40000 INR",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    "40000"
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-07",
+  "input": "I run 10k races. Goa trip, budget 50000 INR",
+  "checks": [
+   [
+    "eq",
+    "budget_amount",
+    "50000"
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-08",
+  "input": "Goa for 4 nights",
+  "checks": [
+   [
+    "eq",
+    "nights",
+    4
+   ],
+   [
+    "eq",
+    "calendar_days",
+    5
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-09",
+  "input": "A 5-day Goa trip",
+  "checks": [
+   [
+    "eq",
+    "nights",
+    4
+   ],
+   [
+    "eq",
+    "calendar_days",
+    5
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-10",
+  "input": "5 day Goa trip from 2027-01-10",
+  "checks": [
+   [
+    "eq",
+    "nights",
+    4
+   ],
+   [
+    "eq",
+    "calendar_days",
+    5
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {
+   "departure_date": "2027-01-10",
+   "duration": "5 days"
+  }
+ },
+ {
+  "id": "normalizer-11",
+  "input": "Goa",
+  "checks": [
+   [
+    "eq",
+    "nights",
+    4
+   ],
+   [
+    "eq",
+    "calendar_days",
+    5
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {
+   "departure_date": "2027-01-10",
+   "return_date": "2027-01-14"
+  }
+ },
+ {
+  "id": "normalizer-12",
+  "input": "Goa",
+  "checks": [
+   [
+    "eq",
+    "nights",
+    null
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {
+   "departure_date": "2027-01-10",
+   "return_date": "2027-01-08"
+  }
+ },
+ {
+  "id": "normalizer-13",
+  "input": "Solo trip to Hampi",
+  "checks": [
+   [
+    "eq",
+    "travelers_count",
+    1
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-14",
+  "input": "Goa with 4 friends, 4 people total",
+  "checks": [
+   [
+    "eq",
+    "travelers_count",
+    4
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-15",
+  "input": "Me and 2 friends are going to Goa",
+  "checks": [
+   [
+    "eq",
+    "travelers_count",
+    3
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-16",
+  "input": "2 adults and 1 child to Ooty",
+  "checks": [
+   [
+    "eq",
+    "travelers_count",
+    3
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ },
+ {
+  "id": "normalizer-17",
+  "input": "Trip to Goa",
+  "checks": [
+   [
+    "eq",
+    "travelers_count",
+    null
+   ],
+   [
+    "eq",
+    "budget_amount",
+    null
+   ]
+  ],
+  "tags": [
+   "parsing"
+  ],
+  "raw": {}
+ }
+]

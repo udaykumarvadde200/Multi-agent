@@ -118,24 +118,28 @@ def parse_budget_amount_and_currency(
                 return num * Decimal("100000"), curr
 
         k_match = re.search(
-            r"(?:₹|\$|€|£|¥|INR|USD|EUR|GBP|BDT)?\s*(\d+(?:[.,]\d+)?)\s*k\b",
+            r"(?:(?:₹|\$|€|£|¥|INR|USD|EUR|GBP|BDT)\s*(\d+(?:[.,]\d+)?)\s*k\b"
+            r"|(?:under|budget|cap|max|within|limit|around)\s+(?:₹|\$|€|£|¥|৳)?\s*(\d+(?:[.,]\d+)?)\s*k\b"
+            r"|(\d+(?:[.,]\d+)?)\s*k\s*(?:INR|USD|EUR|GBP|BDT|rupees|taka)\b)"
+            r"(?!\s*(?:days?|nights?|weeks?|months?|hours?|friends?|travelers?|travellers?|people|persons?|adults?|guests?|pax|races?|km|miles?)\b)",
             src,
             re.IGNORECASE,
         )
         if k_match:
-            num = _to_decimal(k_match.group(1))
+            raw_k = next((g for g in k_match.groups() if g is not None), "")
+            num = _to_decimal(raw_k)
             if num is not None and num >= 0:
-                curr = normalize_currency(src)
+                curr = normalize_currency(k_match.group(0), src)
                 return num * Decimal("1000"), curr
 
-        num_match = re.search(
+        for num_match in re.finditer(
             r"(?:(?:₹|\$|€|£|¥|৳|INR|USD|EUR|GBP|JPY|BDT|SGD|AED|THB)\s*(\d[\d,]*(?:\.\d+)?)"
             r"|(\d[\d,]*(?:\.\d+)?)\s*(?:INR|USD|EUR|GBP|JPY|BDT|SGD|AED|THB|rupees|taka)\b"
-            r"|(?:under|budget|cap|max|within|limit|around)\s+(?:₹|\$|€|£|¥|৳)?\s*(\d[\d,]*(?:\.\d+)?))",
+            r"|(?:under|budget|cap|max|within|limit|around)\s+(?:₹|\$|€|£|¥|৳)?\s*(\d[\d,]*(?:\.\d+)?))"
+            r"(?!\s*(?:days?|nights?|weeks?|months?|hours?|friends?|travelers?|travellers?|people|persons?|adults?|guests?|pax|races?|km|miles?)\b)",
             src,
             re.IGNORECASE,
-        )
-        if num_match:
+        ):
             raw_num = next((g for g in num_match.groups() if g is not None), "")
             num = _to_decimal(raw_num)
             if num is not None and num >= 0 and not re.match(r"^20\d{2}$", raw_num):

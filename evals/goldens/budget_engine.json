@@ -1,0 +1,401 @@
+[
+ {
+  "id": "budget_engine-01",
+  "input": "budget case 1",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "WITHIN_BUDGET"
+   ],
+   [
+    "eq",
+    "grand_total",
+    "40000"
+   ],
+   [
+    "eq",
+    "per_person_total",
+    "20000"
+   ],
+   [
+    "eq",
+    "remaining_buffer",
+    "20000"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-02",
+  "input": "budget case 2",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "OVER_BUDGET"
+   ],
+   [
+    "eq",
+    "deficit",
+    "5000"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "35000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-03",
+  "input": "budget case 3",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "WITHIN_BUDGET"
+   ],
+   [
+    "eq",
+    "remaining_buffer",
+    "0"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "40000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-04",
+  "input": "budget case 4",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "WITHIN_BUDGET"
+   ],
+   [
+    "eq",
+    "hotel_total",
+    "20000"
+   ],
+   [
+    "eq",
+    "grand_total",
+    "50000"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 2,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-05",
+  "input": "budget case 5",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "WITHIN_BUDGET"
+   ],
+   [
+    "eq",
+    "grand_total",
+    "40000"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": null,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR",
+   "accommodation_pricing_basis": "total_property_per_night"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-06",
+  "input": "budget case 6",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "WITHIN_BUDGET"
+   ],
+   [
+    "eq",
+    "flight_total",
+    "13000"
+   ],
+   [
+    "eq",
+    "grand_total",
+    "37000"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "outbound_plus_return",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR",
+   "outbound_flight_per_person": 3000,
+   "return_flight_per_person": 3500
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-07",
+  "input": "budget case 7",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "INCOMPLETE"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": null,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-08",
+  "input": "budget case 8",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "INCOMPLETE"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "one_way",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-09",
+  "input": "budget case 9",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "INCOMPLETE"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "USD"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-10",
+  "input": "budget case 10",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "INCOMPLETE"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 8000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": 2500,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": null,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "60000",
+   "currency": "INR"
+  }
+ },
+ {
+  "id": "budget_engine-11",
+  "input": "budget case 11",
+  "checks": [
+   [
+    "eq",
+    "budget_status",
+    "OVER_BUDGET"
+   ],
+   [
+    "eq",
+    "deficit",
+    "34000"
+   ]
+  ],
+  "tags": [
+   "math"
+  ],
+  "cost": {
+   "flight_per_person": 30000,
+   "flight_trip_type": "round_trip",
+   "hotel_per_room_per_night": null,
+   "rooms_needed": 1,
+   "food_per_person_per_day": 800,
+   "local_transport_per_day": 600,
+   "activities_total": 3000,
+   "currency": "INR"
+  },
+  "constraints": {
+   "travelers_count": 2,
+   "nights": 4,
+   "calendar_days": 5,
+   "budget_amount": "40000",
+   "currency": "INR"
+  }
+ }
+]

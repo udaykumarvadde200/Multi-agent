@@ -9,11 +9,49 @@ Key ideas:
 - Human-in-the-loop approval for generated plans
 
 Contents
-- `app.py`: FastAPI web frontend and API endpoints
-- `backend.py`: core agent orchestration / travel-planner logic
-- `mcp_client.py`: client helpers to interact with the MCP server
-- `custom_weather_mcp_server.py`: example MCP server for weather checks
-- `templates/`, `static/`: frontend UI assets (HTML, JS, CSS)
+- `app.py`: FastAPI web frontend, Supabase JWT auth (`ES256`/`HS256`), and API endpoints
+- `backend.py`: LangGraph orchestration (`StateGraph`, supervisor, parallel specialists, HITL, `PostgresSaver`)
+- `budget_engine.py`: deterministic constraint normalizer, `Decimal` budget calculator, and consistency validators
+- `mcp_client.py`: MCP client helpers (Tavily, AviationStack, OpenWeather) and SerpApi live flight/hotel lookups
+- `custom_weather_mcp_server.py`: custom `FastMCP` stdio server for OpenWeather checks
+- `templates/`, `static/`: frontend UI assets (HTML, JS, CSS with `DOMPurify` + Supabase login)
+- `tests/`: deterministic `unittest` regression suite for `budget_engine.py`
+- `evals/`: DeepEval golden evaluation suite and automatic result logs
+
+## Architecture
+
+```mermaid
+flowchart TD
+    UI["Web UI (HTML/JS + Supabase Auth)"] -->|"Bearer JWT + Request"| API["FastAPI (app.py)"]
+    API -->|"asyncio.to_thread"| SUP["supervisor_agent (Input Guardrail + Router)"]
+
+    SUP -->|"Blocked"| BLK["guardrail_blocked"] --> END1["END"]
+    SUP -->|"Allowed"| NORM["normalize_constraints (Dates, Nights, Travelers, Budget)"]
+
+    NORM -->|"Parallel Fan-Out"| FLT["flight_agent (SerpApi Flights + AviationStack MCP)"]
+    NORM -->|"Parallel Fan-Out"| HTL["hotel_agent (SerpApi Hotels / Tavily MCP)"]
+    NORM -->|"Parallel Fan-Out"| WTH["weather_agent (OpenWeather <=5d / Tavily >5d)"]
+
+    FLT --> JOIN["specialist_join"]
+    HTL --> JOIN
+    WTH --> JOIN
+
+    JOIN --> SFLT["select_flight (HITL interrupt)"]
+    SFLT --> SHTL["select_hotel (HITL interrupt + Room Sharing)"]
+    SHTL --> BDG["budget_agent (LLM Unit Costs + Python Decimal Engine)"]
+    BDG --> ITN["itinerary_agent (Draft Plan)"]
+    ITN --> HITL["human_approval (HITL interrupt)"]
+    HITL --> FIN["final_agent (Polished Plan + Consistency Check)"]
+    FIN --> END2["END"]
+
+    PG[("PostgreSQL (PostgresSaver Checkpoints)")] --- API
+```
+
+### Key Architectural Layers
+1. **API & Auth (`app.py`):** Verifies Supabase JWTs (`ES256` via JWKS or `HS256`), scopes `thread_id` per user, and runs graph invocations in worker threads (`asyncio.to_thread`).
+2. **Guardrail & Deterministic Normalization (`backend.py`, `budget_engine.py`):** `supervisor_agent` filters non-travel/unsafe queries and selects needed specialists; `normalize_constraints` computes `nights`, `calendar_days`, `travelers_count`, and `budget_amount` in Python.
+3. **Parallel Specialists & MCP Tools (`backend.py`, `mcp_client.py`):** `flight_agent`, `hotel_agent`, and `weather_agent` execute concurrently using SerpApi (live INR/USD fares & hotels), Tavily MCP, AviationStack MCP (`uvx`), and OpenWeather MCP (`custom_weather_mcp_server.py`).
+4. **Multi-Step HITL & Deterministic Budget (`backend.py`, `budget_engine.py`):** Users pick live flights (`select_flight`) and hotel room-sharing (`select_hotel`), `budget_agent` computes totals with `Decimal` (`WITHIN_BUDGET` / `OVER_BUDGET` / `INCOMPLETE`), and `human_approval` pauses before `final_agent` generates the final plan.
 
 Features
 - Interactive web UI for sending travel planning prompts

@@ -1,0 +1,82 @@
+[
+ {
+  "id": "weather-01",
+  "input": "Goa weather",
+  "checks": [
+   [
+    "called",
+    "tavily"
+   ],
+   [
+    "not_called",
+    "forecast"
+   ]
+  ],
+  "tags": [
+   "seasonal"
+  ],
+  "constraints": {
+   "destination": "Goa",
+   "departure_date": "{{today+45}}"
+  }
+ },
+ {
+  "id": "weather-02",
+  "input": "Goa weather",
+  "checks": [
+   [
+    "called",
+    "forecast"
+   ],
+   [
+    "not_called",
+    "tavily"
+   ]
+  ],
+  "tags": [
+   "live"
+  ],
+  "constraints": {
+   "destination": "Goa",
+   "departure_date": "{{today+2}}"
+  }
+ },
+ {
+  "id": "weather-03",
+  "input": "Goa weather",
+  "checks": [
+   [
+    "contains",
+    "weather_results",
+    "temporarily unavailable"
+   ]
+  ],
+  "tags": [
+   "tool-failure"
+  ],
+  "constraints": {
+   "destination": "Goa",
+   "departure_date": "{{today+2}}"
+  },
+  "fixtures": {
+   "weather_error": true
+  }
+ },
+ {
+  "id": "weather-04",
+  "input": "Goa weather last week",
+  "checks": [
+   [
+    "not_called",
+    "forecast"
+   ]
+  ],
+  "tags": [
+   "past-date"
+  ],
+  "constraints": {
+   "destination": "Goa",
+   "departure_date": "{{today+-7}}"
+  }
+ }
+]
