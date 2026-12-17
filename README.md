@@ -53,6 +53,45 @@ flowchart TD
 3. **Parallel Specialists & MCP Tools (`backend.py`, `mcp_client.py`):** `flight_agent`, `hotel_agent`, and `weather_agent` execute concurrently using SerpApi (live INR/USD fares & hotels), Tavily MCP, AviationStack MCP (`uvx`), and OpenWeather MCP (`custom_weather_mcp_server.py`).
 4. **Multi-Step HITL & Deterministic Budget (`backend.py`, `budget_engine.py`):** Users pick live flights (`select_flight`) and hotel room-sharing (`select_hotel`), `budget_agent` computes totals with `Decimal` (`WITHIN_BUDGET` / `OVER_BUDGET` / `INCOMPLETE`), and `human_approval` pauses before `final_agent` generates the final plan.
 
+### Request Flow
+
+```mermaid
+sequenceDiagram
+    participant U as User (Browser)
+    participant S as Supabase Auth
+    participant A as FastAPI (app.py)
+    participant G as LangGraph + Specialists
+    participant P as PostgreSQL (PostgresSaver)
+
+    U->>S: Sign in (Email / Password)
+    S-->>U: Access JWT (ES256)
+
+    U->>A: POST /api/travel (Bearer JWT + prompt)
+    A->>A: Verify JWT (JWKS) & scope thread_id
+    A->>G: run_travel_agent() via asyncio.to_thread
+    G->>G: supervisor_agent -> normalize_constraints
+    G->>G: Parallel: flight_agent + hotel_agent + weather_agent
+    G->>P: Save checkpoint & interrupt (select_flight)
+    G-->>U: Return live flight options
+
+    U->>A: POST /api/travel/select (flight choice_id)
+    A->>G: resume_travel_selection()
+    G->>P: Save checkpoint & interrupt (select_hotel)
+    G-->>U: Return hotel + room-sharing options
+
+    U->>A: POST /api/travel/select (hotel choice_id)
+    A->>G: resume_travel_selection()
+    G->>G: budget_agent (Decimal) -> itinerary_agent
+    G->>P: Save checkpoint & interrupt (human_approval)
+    G-->>U: Return draft itinerary + budget status
+
+    U->>A: POST /api/travel/approve (approved / feedback)
+    A->>G: resume_travel_agent()
+    G->>G: final_agent + consistency check
+    G->>P: Save final checkpoint
+    G-->>U: Return final travel plan
+```
+
 Features
 - Interactive web UI for sending travel planning prompts
 - Endpoint for drafting travel plans and separate approval endpoint
