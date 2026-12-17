@@ -22,6 +22,7 @@ from backend import (
     init_checkpointer,
     is_database_ready,
     resume_travel_agent,
+    resume_travel_selection,
     run_travel_agent,
 )
 
@@ -173,6 +174,11 @@ class ApprovalRequest(BaseModel):
     feedback: str = Field(default="", max_length=2000)
 
 
+class SelectionRequest(BaseModel):
+    thread_id: str = Field(min_length=8, max_length=128, pattern=THREAD_ID_PATTERN)
+    choice_id: str = Field(min_length=1, max_length=64)
+
+
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     return templates.TemplateResponse(
@@ -241,6 +247,43 @@ async def travel_planner(
             content={
                 "success": False,
                 "error": "An internal error occurred while processing your travel request.",
+            },
+        )
+
+
+@app.post("/api/travel/select")
+async def select_travel_option(
+    request_data: SelectionRequest,
+    user_id: str | None = Depends(require_user_if_enabled),
+):
+    started = time.perf_counter()
+    try:
+        scoped_thread_id = _resolve_thread_id(request_data.thread_id, user_id)
+        result = await asyncio.to_thread(
+            resume_travel_selection,
+            thread_id=scoped_thread_id,
+            choice_id=request_data.choice_id,
+        )
+        logger.info(
+            "POST /api/travel/select 200 in %.2fs (thread=%s, choice=%s)",
+            time.perf_counter() - started,
+            str(result.get("thread_id", ""))[:12],
+            request_data.choice_id,
+        )
+        return JSONResponse(content={"success": True, **result})
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error(
+            "POST /api/travel/select failed in %.2fs (%s)",
+            time.perf_counter() - started,
+            type(exc).__name__,
+        )
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "error": "An internal error occurred while applying your selection.",
             },
         )
 

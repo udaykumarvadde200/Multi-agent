@@ -1,6 +1,7 @@
 let currentThreadId = localStorage.getItem("travel_thread_id") || null;
 let latestAnswerMarkdown = "";
 let waitingForApproval = false;
+let waitingForSelection = false;
 let supabaseClient = null;
 let authEnabled = false;
 let accessToken = null;
@@ -102,6 +103,63 @@ function showResult(answer, threadId, isDraft = false) {
     behavior: "smooth",
     block: "start"
   });
+}
+
+function showSelection(data) {
+  waitingForSelection = true;
+  waitingForApproval = false;
+  document.getElementById("approvalSection").classList.add("hidden");
+
+  const section = document.getElementById("selectionSection");
+  const question = document.getElementById("selectionQuestion");
+  const container = document.getElementById("selectionOptions");
+
+  question.textContent = data.interrupt_question || "Choose your preferred option:";
+  container.innerHTML = "";
+
+  (data.interrupt_options || []).forEach((opt, idx) => {
+    const label = document.createElement("label");
+    label.className = "selection-card";
+
+    const radio = document.createElement("input");
+    radio.type = "radio";
+    radio.name = "hitl_choice";
+    radio.value = opt.id;
+    if (idx === 0) radio.checked = true;
+
+    const text = document.createElement("span");
+    text.textContent = opt.label || opt.id;
+
+    label.appendChild(radio);
+    label.appendChild(text);
+    container.appendChild(label);
+  });
+
+  section.classList.remove("hidden");
+  section.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+function hideSelection() {
+  waitingForSelection = false;
+  document.getElementById("selectionSection").classList.add("hidden");
+  document.getElementById("selectionOptions").innerHTML = "";
+}
+
+function handleWorkflowResponse(data) {
+  showWorkflow(data);
+
+  if (data.requires_selection) {
+    hideApproval();
+    showSelection(data);
+  } else if (data.requires_approval) {
+    hideSelection();
+    showResult(data.itinerary || data.answer, data.thread_id, true);
+    showApproval(data);
+  } else {
+    hideSelection();
+    hideApproval();
+    showResult(data.answer, data.thread_id, false);
+  }
 }
 
 function showApproval(data) {
@@ -223,8 +281,8 @@ async function sendMessage() {
     return;
   }
 
-  if (waitingForApproval) {
-    showError("Please approve or revise the current draft before starting another plan.");
+  if (waitingForApproval || waitingForSelection) {
+    showError("Please complete the current selection or approval step before starting another plan.");
     return;
   }
 
@@ -257,19 +315,47 @@ async function sendMessage() {
     currentThreadId = data.thread_id;
     localStorage.setItem("travel_thread_id", currentThreadId);
 
-    showWorkflow(data);
-
-    if (data.requires_approval) {
-      showResult(data.itinerary || data.answer, data.thread_id, true);
-      showApproval(data);
-    } else {
-      hideApproval();
-      showResult(data.answer, data.thread_id, false);
-    }
+    handleWorkflowResponse(data);
   } catch (error) {
     showError(error.message);
   } finally {
     setLoading(false, "draft");
+  }
+}
+
+async function submitSelection() {
+  hideError();
+
+  if (!currentThreadId || !waitingForSelection) {
+    showError("No selection step is currently active.");
+    return;
+  }
+
+  const chosen = document.querySelector('input[name="hitl_choice"]:checked');
+  if (!chosen) {
+    showError("Please select one option first.");
+    return;
+  }
+
+  setLoading(true, "approval");
+  try {
+    const response = await fetch("/api/travel/select", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        thread_id: currentThreadId,
+        choice_id: chosen.value
+      })
+    });
+    const data = await response.json();
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || data.detail || "Could not submit your selection.");
+    }
+    handleWorkflowResponse(data);
+  } catch (error) {
+    showError(error.message);
+  } finally {
+    setLoading(false, "approval");
   }
 }
 

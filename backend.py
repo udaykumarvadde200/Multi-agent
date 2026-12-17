@@ -9,6 +9,7 @@ os.environ["REQUESTS_CA_BUNDLE"] = certifi.where()
 from typing import Any, TypedDict, Annotated
 from datetime import date, datetime
 import logging
+import math
 import operator
 import threading
 import time
@@ -112,7 +113,11 @@ class TravelState(TypedDict, total=False):
 
     # Original specialist results
     flight_results: str
+    flight_options: list[dict[str, Any]]
+    selected_flight: dict[str, Any]
     hotel_results: str
+    hotel_options: list[dict[str, Any]]
+    selected_hotel: dict[str, Any]
     weather_results: str
     itinerary: str
 
@@ -423,6 +428,7 @@ def flight_agent(state: TravelState):
         return_date=constraints.get("return_date", "") or "",
     )
 
+    flight_options: list[dict[str, Any]] = []
     try:
         live_prices = search_live_flight_prices(
             origin_iata=constraints.get("origin_iata", ""),
@@ -431,6 +437,34 @@ def flight_agent(state: TravelState):
             return_date=constraints.get("return_date", "") or "",
             currency=target_currency,
         )
+        for idx, item in enumerate(live_prices.get("flights", [])[:5]):
+            price = item.get("price")
+            if price is None:
+                continue
+            airline_str = ", ".join(item.get("airlines") or []) or "Airline"
+            fno_str = ", ".join(item.get("flight_numbers") or [])
+            stops = item.get("stops", 0)
+            stop_str = "Nonstop" if stops == 0 else f"{stops} stop(s)"
+            dep_t = item.get("departure_time", "")
+            arr_t = item.get("arrival_time", "")
+            dur = item.get("total_duration_min")
+            curr = item.get("currency", target_currency)
+            flight_options.append(
+                {
+                    "id": f"flight_{idx}",
+                    "label": f"{airline_str} ({fno_str}) · {dep_t} → {arr_t} · {stop_str} · {price} {curr}".strip(),
+                    "price": price,
+                    "currency": curr,
+                    "trip_type": item.get("trip_type", "round_trip"),
+                    "airlines": item.get("airlines", []),
+                    "flight_numbers": item.get("flight_numbers", []),
+                    "departure_time": dep_t,
+                    "arrival_time": arr_t,
+                    "total_duration_min": dur,
+                    "stops": stops,
+                    "evidence_status": "live",
+                }
+            )
         airports = asyncio.run(aviation_mcp_call("list_airports"))
         airlines = asyncio.run(aviation_mcp_call("list_airlines"))
 
@@ -453,17 +487,96 @@ def flight_agent(state: TravelState):
         logger.warning("[flight_agent] fallback used: %s", type(exc).__name__)
         flight_data = f"Flight information unavailable: {exc}"
 
-    logger.info("[flight_agent] completed in %.2fs", time.perf_counter() - started)
+    logger.info("[flight_agent] completed (%d live options) in %.2fs", len(flight_options), time.perf_counter() - started)
     return {
         "flight_results": flight_data,
+        "flight_options": flight_options,
         "messages": [AIMessage(content="Flight recommendations generated")],
         "llm_calls": 1,
     }
 
 
 # =========================
-# Hotel Agent - original behavior kept
+# Hotel Agent - live options + sharing choices
 # =========================
+def _build_hotel_sharing_options(
+    hotels: list[dict[str, Any]],
+    travelers: int,
+    currency: str,
+) -> list[dict[str, Any]]:
+    options: list[dict[str, Any]] = []
+    idx = 0
+    for prop in hotels[:3]:
+        name = prop.get("name") or "Hotel"
+        prop_type = (prop.get("type") or "hotel").lower()
+        rate = prop.get("rate_per_night")
+        if rate is None:
+            continue
+        curr = prop.get("currency") or currency
+
+        if "rental" in prop_type or "villa" in prop_type or "apartment" in prop_type or "house" in prop_type:
+            options.append(
+                {
+                    "id": f"hotel_{idx}",
+                    "label": f"{name} (Full Property / Group Stay) · {rate} {curr}/night",
+                    "name": name,
+                    "sharing": "full_property",
+                    "rate_per_night": rate,
+                    "rooms_needed": 1,
+                    "accommodation_pricing_basis": "total_property_per_night",
+                    "currency": curr,
+                    "evidence_status": "live",
+                }
+            )
+            idx += 1
+        elif travelers > 1:
+            rooms_2share = math.ceil(travelers / 2)
+            options.append(
+                {
+                    "id": f"hotel_{idx}",
+                    "label": f"{name} (2-Sharing · {rooms_2share} rooms) · {rate} {curr}/room/night",
+                    "name": name,
+                    "sharing": "2_share",
+                    "rate_per_night": rate,
+                    "rooms_needed": rooms_2share,
+                    "accommodation_pricing_basis": "per_room_per_night",
+                    "currency": curr,
+                    "evidence_status": "live",
+                }
+            )
+            idx += 1
+            options.append(
+                {
+                    "id": f"hotel_{idx}",
+                    "label": f"{name} (Single-Sharing · {travelers} rooms) · {rate} {curr}/room/night",
+                    "name": name,
+                    "sharing": "single_share",
+                    "rate_per_night": rate,
+                    "rooms_needed": travelers,
+                    "accommodation_pricing_basis": "per_room_per_night",
+                    "currency": curr,
+                    "evidence_status": "live",
+                }
+            )
+            idx += 1
+        else:
+            options.append(
+                {
+                    "id": f"hotel_{idx}",
+                    "label": f"{name} (1 room) · {rate} {curr}/night",
+                    "name": name,
+                    "sharing": "single_share",
+                    "rate_per_night": rate,
+                    "rooms_needed": 1,
+                    "accommodation_pricing_basis": "per_room_per_night",
+                    "currency": curr,
+                    "evidence_status": "live",
+                }
+            )
+            idx += 1
+    return options[:6]
+
+
 def hotel_agent(state: TravelState):
     started = time.perf_counter()
     constraints = state.get("normalized_constraints") or state.get("trip_constraints") or {}
@@ -481,7 +594,13 @@ def hotel_agent(state: TravelState):
         currency=currency,
     )
 
+    hotel_options: list[dict[str, Any]] = []
     if live_hotels.get("available"):
+        hotel_options = _build_hotel_sharing_options(
+            live_hotels.get("hotels", []),
+            travelers=int(adults),
+            currency=currency,
+        )
         hotel_results = f"Live Google Hotels Results ({live_hotels.get('checked_at_utc')}):\n{live_hotels}"
     else:
         query = f"Best hotels for {state['user_query']}"
@@ -496,9 +615,10 @@ def hotel_agent(state: TravelState):
                 "label it as non-live advice."
             )
 
-    logger.info("[hotel_agent] completed in %.2fs", time.perf_counter() - started)
+    logger.info("[hotel_agent] completed (%d options) in %.2fs", len(hotel_options), time.perf_counter() - started)
     return {
         "hotel_results": hotel_results,
+        "hotel_options": hotel_options,
         "messages": [
             AIMessage(
                 content="Hotel information processed."
@@ -685,6 +805,21 @@ Return strict JSON only:
         logger.warning("[budget_agent] JSON extraction failed: %s", type(exc).__name__)
         cost_inputs = {"currency": target_currency, "evidence_status": "estimated"}
 
+    selected_flight = state.get("selected_flight") or {}
+    selected_hotel = state.get("selected_hotel") or {}
+    if selected_flight:
+        cost_inputs["flight_per_person"] = selected_flight.get("price")
+        cost_inputs["flight_trip_type"] = selected_flight.get("trip_type", "round_trip")
+        cost_inputs["currency"] = selected_flight.get("currency", target_currency)
+    if selected_hotel:
+        cost_inputs["hotel_per_room_per_night"] = selected_hotel.get("rate_per_night")
+        cost_inputs["rooms_needed"] = selected_hotel.get("rooms_needed", 1)
+        cost_inputs["accommodation_pricing_basis"] = selected_hotel.get(
+            "accommodation_pricing_basis", "per_room_per_night"
+        )
+    if selected_flight and selected_hotel:
+        cost_inputs["evidence_status"] = "live_selected"
+
     calc = calculate_budget(cost_inputs, constraints)
     summary = validate_budget(calc, constraints)
     formatted = _format_budget_summary(summary)
@@ -768,10 +903,53 @@ Create a clear draft that is ready for human review.
 # =========================
 # Human-in-the-Loop approval
 # =========================
+def select_flight_node(state: TravelState):
+    options = state.get("flight_options") or []
+    if not options:
+        return {}
+
+    choice = interrupt(
+        {
+            "step": "select_flight",
+            "question": "Choose your preferred live flight option:",
+            "options": options,
+        }
+    )
+    choice_id = str((choice or {}).get("choice_id", "")).strip()
+    selected = next((opt for opt in options if opt["id"] == choice_id), options[0])
+    return {
+        "selected_flight": selected,
+        "flight_results": f"User-Selected Live Flight: {selected['label']}\nDetails: {selected}",
+        "messages": [AIMessage(content=f"Selected flight: {selected['label']}")],
+    }
+
+
+def select_hotel_node(state: TravelState):
+    options = state.get("hotel_options") or []
+    if not options:
+        return {}
+
+    choice = interrupt(
+        {
+            "step": "select_hotel",
+            "question": "Choose your preferred hotel & room-sharing option:",
+            "options": options,
+        }
+    )
+    choice_id = str((choice or {}).get("choice_id", "")).strip()
+    selected = next((opt for opt in options if opt["id"] == choice_id), options[0])
+    return {
+        "selected_hotel": selected,
+        "hotel_results": f"User-Selected Live Hotel: {selected['label']}\nDetails: {selected}",
+        "messages": [AIMessage(content=f"Selected hotel: {selected['label']}")],
+    }
+
+
 def human_approval_agent(state: TravelState):
     # Do not wrap interrupt() in try/except. LangGraph uses it to pause execution.
     review = interrupt(
         {
+            "step": "approve_itinerary",
             "question": "Do you approve this itinerary?",
             "draft_itinerary": state.get("itinerary", ""),
             "approval_request": state.get("approval_request", ""),
@@ -950,6 +1128,8 @@ graph.add_node("flight_agent", flight_agent)
 graph.add_node("hotel_agent", hotel_agent)
 graph.add_node("weather_agent", weather_agent)
 graph.add_node("specialist_join", specialist_join)
+graph.add_node("select_flight", select_flight_node)
+graph.add_node("select_hotel", select_hotel_node)
 graph.add_node("budget_agent", budget_agent)
 graph.add_node("itinerary_agent", itinerary_agent)
 graph.add_node("human_approval", human_approval_agent)
@@ -969,8 +1149,10 @@ graph.add_conditional_edges("normalize_constraints", route_after_normalize, ROUT
 graph.add_edge("flight_agent", "specialist_join")
 graph.add_edge("hotel_agent", "specialist_join")
 graph.add_edge("weather_agent", "specialist_join")
+graph.add_edge("specialist_join", "select_flight")
+graph.add_edge("select_flight", "select_hotel")
 graph.add_conditional_edges(
-    "specialist_join",
+    "select_hotel",
     route_after_specialists,
     {
         "budget_agent": "budget_agent",
@@ -1086,8 +1268,11 @@ def _serialize_result(
     last_message = messages[-1].content if messages else ""
     answer = result.get("final_response") or last_message
     interrupt_payload = _interrupt_payload(result)
+    interrupt_step = interrupt_payload.get("step") if interrupt_payload else None
+    requires_selection = interrupt_step in {"select_flight", "select_hotel"}
+    requires_approval = interrupt_payload is not None and not requires_selection
 
-    if interrupt_payload:
+    if interrupt_payload and requires_approval:
         answer = interrupt_payload.get("draft_itinerary") or result.get(
             "itinerary", ""
         )
@@ -1095,7 +1280,11 @@ def _serialize_result(
     return {
         "thread_id": thread_id,
         "answer": answer,
-        "requires_approval": interrupt_payload is not None,
+        "interrupt_step": interrupt_step,
+        "interrupt_question": interrupt_payload.get("question", "") if interrupt_payload else "",
+        "interrupt_options": interrupt_payload.get("options", []) if interrupt_payload else [],
+        "requires_selection": requires_selection,
+        "requires_approval": requires_approval,
         "approval_request": (
             interrupt_payload.get("approval_request", "")
             if interrupt_payload
@@ -1111,6 +1300,8 @@ def _serialize_result(
             else result.get("itinerary", "")
         ),
         "selected_agents": result.get("selected_agents", []),
+        "selected_flight": result.get("selected_flight", {}),
+        "selected_hotel": result.get("selected_hotel", {}),
         "trip_constraints": result.get("trip_constraints", {}),
         "normalized_constraints": result.get("normalized_constraints", {}),
         "budget_summary": result.get("budget_summary", {}),
@@ -1144,7 +1335,11 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
             "normalized_constraints": {},
             "supervisor_reasoning": "",
             "flight_results": "",
+            "flight_options": [],
+            "selected_flight": {},
             "hotel_results": "",
+            "hotel_options": [],
+            "selected_hotel": {},
             "weather_results": "",
             "budget_results": "",
             "budget_summary": {},
@@ -1162,6 +1357,30 @@ def run_travel_agent(user_input: str, thread_id: str | None = None):
     logger.info(
         "[workflow] draft run thread=%s latency=%.2fs llm_calls=%s",
         thread_id[:12],
+        elapsed,
+        result.get("llm_calls", 0),
+    )
+    return _serialize_result(result, thread_id, latency_seconds=elapsed)
+
+
+def resume_travel_selection(thread_id: str, choice_id: str):
+    """Resume a paused LangGraph thread with a user flight/hotel selection."""
+    started = time.perf_counter()
+    if not thread_id:
+        raise ValueError("thread_id is required to submit a selection.")
+
+    config = {"configurable": {"thread_id": thread_id}}
+    travel_graph = get_travel_graph()
+    result = travel_graph.invoke(
+        Command(resume={"choice_id": choice_id}),
+        config=config,
+    )
+
+    elapsed = time.perf_counter() - started
+    logger.info(
+        "[workflow] selection thread=%s choice=%s latency=%.2fs llm_calls=%s",
+        thread_id[:12],
+        choice_id,
         elapsed,
         result.get("llm_calls", 0),
     )
