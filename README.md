@@ -9,49 +9,77 @@ Key ideas:
 - Human-in-the-loop approval for generated plans
 
 Contents
-- `app.py`: FastAPI web frontend, Supabase JWT auth (`ES256`/`HS256`), and API endpoints
-- `backend.py`: LangGraph orchestration (`StateGraph`, supervisor, parallel specialists, HITL, `PostgresSaver`)
-- `budget_engine.py`: deterministic constraint normalizer, `Decimal` budget calculator, and consistency validators
-- `mcp_client.py`: MCP client helpers (Tavily, AviationStack, OpenWeather) and SerpApi live flight/hotel lookups
-- `custom_weather_mcp_server.py`: custom `FastMCP` stdio server for OpenWeather checks
+- `app.py`: FastAPI web frontend, Supabase JWT auth (`ES256`/`HS256`), rate limiting, and API endpoints
+- `src/graph.py`: LangGraph `StateGraph` assembly, routing edges, and FastAPI runner entrypoints
+- `src/agents/`: one dedicated module per agent (`supervisor_agent.py`, `normalize_constraints.py`, `flight_agent.py`, `hotel_agent.py`, `weather_agent.py`, `budget_agent.py`, `itinerary_agent.py`, `hitl_agent.py`, `final_agent.py`)
+- `src/state.py`, `src/llm.py`, `src/database.py`: shared `TravelState`, Groq LLM helpers, and `PostgresSaver` lifecycle
+- `src/backend.py`: backwards-compatible facade re-exporting all backend symbols
+- `src/budget_engine.py`: deterministic constraint normalizer, `Decimal` budget calculator, and consistency validators
+- `src/travel_apis.py`: separated REST/SDK clients and parsers (Parallel Flights, SerpApi Hotels, Aviationstack schedules, OpenWeather, Tavily)
+- `src/mcp_client.py`: MCP client helpers (Tavily, AviationStack, OpenWeather) and live search helpers
+- `src/custom_weather_mcp_server.py`: custom `FastMCP` stdio server for OpenWeather checks
 - `templates/`, `static/`: frontend UI assets (HTML, JS, CSS with `DOMPurify` + Supabase login)
-- `tests/`: deterministic `unittest` regression suite for `budget_engine.py`
-- `evals/`: DeepEval golden evaluation suite and automatic result logs
+- `tests/`: deterministic `unittest` regression suite
+- `docs/`: architecture diagrams and API integration notes
+- `exports/`: generated project zip archives
 
 ## Architecture
 
 ```mermaid
-flowchart TD
-    UI["Web UI (HTML/JS + Supabase Auth)"] -->|"Bearer JWT + Request"| API["FastAPI (app.py)"]
-    API -->|"asyncio.to_thread"| SUP["supervisor_agent (Input Guardrail + Router)"]
-
-    SUP -->|"Blocked"| BLK["guardrail_blocked"] --> END1["END"]
-    SUP -->|"Allowed"| NORM["normalize_constraints (Dates, Nights, Travelers, Budget)"]
-
-    NORM -->|"Parallel Fan-Out"| FLT["flight_agent (SerpApi Flights + AviationStack MCP)"]
-    NORM -->|"Parallel Fan-Out"| HTL["hotel_agent (SerpApi Hotels / Tavily MCP)"]
-    NORM -->|"Parallel Fan-Out"| WTH["weather_agent (OpenWeather <=5d / Tavily >5d)"]
-
-    FLT --> JOIN["specialist_join"]
-    HTL --> JOIN
-    WTH --> JOIN
-
-    JOIN --> SFLT["select_flight (HITL interrupt)"]
-    SFLT --> SHTL["select_hotel (HITL interrupt + Room Sharing)"]
-    SHTL --> BDG["budget_agent (LLM Unit Costs + Python Decimal Engine)"]
-    BDG --> ITN["itinerary_agent (Draft Plan)"]
-    ITN --> HITL["human_approval (HITL interrupt)"]
-    HITL --> FIN["final_agent (Polished Plan + Consistency Check)"]
-    FIN --> END2["END"]
-
-    PG[("PostgreSQL (PostgresSaver Checkpoints)")] --- API
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	supervisor(supervisor)
+	normalize_constraints(normalize_constraints)
+	guardrail_blocked(guardrail_blocked)
+	flight_agent(flight_agent)
+	hotel_agent(hotel_agent)
+	weather_agent(weather_agent)
+	specialist_join(specialist_join)
+	select_flight(select_flight)
+	select_hotel(select_hotel)
+	budget_agent(budget_agent)
+	itinerary_agent(itinerary_agent)
+	human_approval(human_approval)
+	final_agent(final_agent)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> supervisor;
+	budget_agent --> itinerary_agent;
+	flight_agent --> specialist_join;
+	hotel_agent --> specialist_join;
+	human_approval -.-> final_agent;
+	human_approval -.-> itinerary_agent;
+	itinerary_agent --> human_approval;
+	normalize_constraints -.-> budget_agent;
+	normalize_constraints -.-> flight_agent;
+	normalize_constraints -.-> guardrail_blocked;
+	normalize_constraints -.-> hotel_agent;
+	normalize_constraints -.-> itinerary_agent;
+	normalize_constraints -.-> weather_agent;
+	reselect_cheapest --> select_flight;
+	select_flight --> select_hotel;
+	select_hotel -.-> budget_agent;
+	select_hotel -.-> itinerary_agent;
+	specialist_join --> select_flight;
+	supervisor -.-> guardrail_blocked;
+	supervisor -.-> normalize_constraints;
+	weather_agent --> specialist_join;
+	final_agent --> __end__;
+	guardrail_blocked --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
 ```
 
 ### Key Architectural Layers
 1. **API & Auth (`app.py`):** Verifies Supabase JWTs (`ES256` via JWKS or `HS256`), scopes `thread_id` per user, and runs graph invocations in worker threads (`asyncio.to_thread`).
-2. **Guardrail & Deterministic Normalization (`backend.py`, `budget_engine.py`):** `supervisor_agent` filters non-travel/unsafe queries and selects needed specialists; `normalize_constraints` computes `nights`, `calendar_days`, `travelers_count`, and `budget_amount` in Python.
-3. **Parallel Specialists & MCP Tools (`backend.py`, `mcp_client.py`):** `flight_agent`, `hotel_agent`, and `weather_agent` execute concurrently using SerpApi (live INR/USD fares & hotels), Tavily MCP, AviationStack MCP (`uvx`), and OpenWeather MCP (`custom_weather_mcp_server.py`).
-4. **Multi-Step HITL & Deterministic Budget (`backend.py`, `budget_engine.py`):** Users pick live flights (`select_flight`) and hotel room-sharing (`select_hotel`), `budget_agent` computes totals with `Decimal` (`WITHIN_BUDGET` / `OVER_BUDGET` / `INCOMPLETE`), and `human_approval` pauses before `final_agent` generates the final plan.
+2. **Guardrail & Deterministic Normalization (`src/backend.py`, `src/budget_engine.py`):** `supervisor_agent` filters non-travel/unsafe queries and selects needed specialists; `normalize_constraints` computes `nights`, `calendar_days`, `travelers_count`, and `budget_amount` in Python.
+3. **Parallel Specialists & MCP Tools (`src/backend.py`, `src/mcp_client.py`, `src/travel_apis.py`):** `flight_agent`, `hotel_agent`, and `weather_agent` execute concurrently using Parallel Flights, SerpApi Google Hotels, Tavily, AviationStack schedules (`uvx` / REST), and OpenWeather (`src/custom_weather_mcp_server.py`).
+4. **Multi-Step HITL & Deterministic Budget (`src/backend.py`, `src/budget_engine.py`):** Users pick live flights (`select_flight`) and hotel room-sharing (`select_hotel`), `budget_agent` computes totals with `Decimal` (`WITHIN_BUDGET` / `OVER_BUDGET` / `INCOMPLETE`), and `human_approval` pauses before `final_agent` generates the final plan.
 
 ### Request Flow
 
@@ -131,12 +159,12 @@ uvicorn app:app --reload --host 127.0.0.1 --port 8000
 
 Visit http://127.0.0.1:8000 in your browser to use the TripMate frontend.
 
-Running the MCP server (example)
-- The repository includes `custom_weather_mcp_server.py` as an example MCP server. Run it in a separate terminal if you want to experiment with custom adapters used by the demo.
+### Running the MCP server (example)
+- The repository includes `src/custom_weather_mcp_server.py` as an example MCP server. Run it in a separate terminal if you want to experiment with custom adapters used by the demo.
 
 ```powershell
 # start example MCP server (if needed)
-python custom_weather_mcp_server.py
+python src/custom_weather_mcp_server.py
 ```
 
 API Endpoints

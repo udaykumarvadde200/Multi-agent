@@ -149,7 +149,11 @@ activemq-data/
 
 # Environments
 .env
-.envrc
+exports/
+*.zip
+.env
+exports/
+*.ziprc
 .venv
 env/
 venv/
@@ -218,3 +222,5 @@ __marimo__/
 .streamlit/secrets.toml
 
 .env
+exports/
+*.zip

@@ -1,7 +1,7 @@
 from decimal import Decimal
 import unittest
 
-from budget_engine import (
+from src.budget_engine import (
     calculate_budget,
     normalize_constraints_data,
     validate_airline_recommendations,

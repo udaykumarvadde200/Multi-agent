@@ -4,7 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>TripMate AI</title>
-  <link rel="stylesheet" href="/static/style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="anonymous" />
+  <link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
   <div class="page-bg">
@@ -64,17 +65,17 @@
       </div>
 
       <div class="quick-prompts">
-        <button onclick="setPrompt('Plan a complete 7 days Japan trip from Bangladesh including flights, hotels and sightseeing under 2 lakhs.')">
-          Japan Trip
+        <button onclick="setPrompt('Plan a Goa trip from Hyderabad for 3 travelers, 2026-12-25 to 2026-12-28, including flights, hotels, weather and budget under 60000 INR.')">
+          Goa Trip (3 Travelers)
         </button>
-        <button onclick="setPrompt('Plan a 5 days Dubai trip from Dhaka with flights, hotels and sightseeing.')">
-          Dubai Trip
+        <button onclick="setPrompt('Plan a Dubai trip from Dhaka for 2 adults from 2026-12-26 to 2026-12-30 with flights, hotels, weather and budget under 150000 INR.')">
+          Dubai Trip (2 Adults)
         </button>
-        <button onclick="setPrompt('Plan a 7 days Thailand trip from Bangladesh with budget hotels and sightseeing.')">
-          Thailand Trip
+        <button onclick="setPrompt('Plan a Delhi trip from Kadapa for 1 person, 2026-12-25 to 2026-12-27, with flights, hotels and budget under 35000 INR.')">
+          Kadapa → Delhi
         </button>
-        <button onclick="setPrompt('Give me all country flight info.')">
-          Global Flights
+        <button onclick="setPrompt('What is the weather in Jaipur right now?')">
+          Jaipur Weather
         </button>
       </div>
     </section>
@@ -89,7 +90,84 @@
       </div>
       <p id="supervisorReasoning" class="supervisor-reasoning"></p>
       <div id="agentChips" class="agent-chips"></div>
+      <div id="agentStatusesGrid" class="agent-status-grid"></div>
     </section>
+
+    <section id="tripInsightsSection" class="insights-section hidden">
+      <div id="mapCard" class="insight-card hidden">
+        <div class="insight-header">
+          <span class="eyebrow">Interactive Map · OpenStreetMap / Leaflet</span>
+          <h3>Hotel, Attractions & Routes</h3>
+        </div>
+        <div id="tripMap" class="trip-map"></div>
+      </div>
+
+      <div id="validationSection" class="insight-card hidden">
+        <div class="insight-header">
+          <span class="eyebrow">Critic / Validation Agent</span>
+          <h3 id="validationHeading">Plan Validation</h3>
+        </div>
+        <div id="validationBody" class="validation-body"></div>
+      </div>
+
+      <div id="budgetBadgesSection" class="insight-card hidden">
+        <div class="insight-header">
+          <span class="eyebrow">Price Classification Standard</span>
+          <h3>Actual vs. Estimated Breakdown</h3>
+        </div>
+        <div id="budgetBadgesBody" class="budget-badges-grid"></div>
+      </div>
+
+      <div id="sourcesSection" class="insight-card hidden">
+        <div class="insight-header">
+          <span class="eyebrow">Evidence & Audit Trail</span>
+          <h3>Verified Sources & Timestamps</h3>
+        </div>
+        <ul id="sourcesList" class="sources-list"></ul>
+      </div>
+    </section>
+
+    <div id="popupResumeBanner" class="popup-resume-banner hidden">
+      <span id="popupResumeText">Action needed to continue your trip plan.</span>
+      <button type="button" class="approve-btn" onclick="reopenActivePopup()">Open Popup</button>
+    </div>
+
+    <div id="clarifySection" class="hitl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="clarifyQuestion">
+      <section class="hitl-modal-card">
+        <div class="hitl-modal-header">
+          <div class="hitl-modal-title-row">
+            <span class="hitl-step-icon">📝</span>
+            <div>
+              <span class="eyebrow">Human-in-the-Loop · Trip Details Needed</span>
+              <h2 id="clarifyQuestion">Please confirm a few details so I can continue</h2>
+            </div>
+          </div>
+          <button type="button" class="modal-minimize-btn" title="Minimize popup" onclick="minimizeActivePopup('clarify')">Hide</button>
+        </div>
+
+        <div class="hitl-stepper" aria-label="Workflow progress">
+          <span class="step-pill active">1. 📝 Details</span>
+          <span class="step-pill">2. ✈️ Flight</span>
+          <span class="step-pill">3. 📍 Attractions</span>
+          <span class="step-pill">4. 🏨 Hotel</span>
+          <span class="step-pill">5. ✅ Review</span>
+        </div>
+
+        <p id="clarifyErrors" class="clarify-warning hidden"></p>
+        <div id="clarifyFields" class="clarify-fields"></div>
+
+        <div class="hitl-modal-footer">
+          <div class="approval-actions">
+            <button id="clarifyConfirmBtn" class="approve-btn" onclick="submitClarification()">
+              Continue Workflow →
+            </button>
+            <button type="button" class="secondary-action-btn" onclick="resetWorkflow()">
+              Cancel & Start Over
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <section id="resultSection" class="result-section hidden">
       <div class="result-header">
@@ -109,24 +187,54 @@
       </div>
     </section>
 
-    <section id="selectionSection" class="approval-section hidden">
-      <div class="approval-icon">🎯</div>
-      <div class="approval-content">
-        <span class="eyebrow">Interactive Choice</span>
-        <h2 id="selectionQuestion">Choose your preferred option</h2>
-        <div id="selectionOptions" class="selection-options"></div>
-        <div class="approval-actions">
-          <button id="selectConfirmBtn" class="approve-btn" onclick="submitSelection()">
-            Confirm Choice & Continue
-          </button>
+    <div id="selectionSection" class="hitl-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="selectionQuestion">
+      <section class="hitl-modal-card selection-modal-card">
+        <div class="hitl-modal-header">
+          <div class="hitl-modal-title-row">
+            <span id="selectionStepIcon" class="hitl-step-icon">✈️</span>
+            <div>
+              <span id="selectionStepBadge" class="eyebrow">Human-in-the-Loop Selection</span>
+              <h2 id="selectionQuestion">Choose your preferred option</h2>
+            </div>
+          </div>
+          <button type="button" class="modal-minimize-btn" title="Minimize popup" onclick="minimizeActivePopup('selection')">Hide</button>
         </div>
-      </div>
-    </section>
+
+        <div id="selectionStepper" class="hitl-stepper" aria-label="Workflow progress"></div>
+
+        <div class="selection-toolbar">
+          <div id="selectionFilters" class="selection-filters"></div>
+          <input
+            id="selectionSearch"
+            type="search"
+            class="selection-search"
+            placeholder="Filter by airline, hotel, or price..."
+            oninput="filterSelectionCards()"
+          />
+        </div>
+
+        <div id="selectionOptions" class="selection-options"></div>
+
+        <div class="hitl-modal-footer">
+          <div id="selectionPickedSummary" class="selection-picked-summary">
+            Click a card above to choose your preferred option.
+          </div>
+          <div class="approval-actions">
+            <button id="selectConfirmBtn" class="approve-btn" onclick="submitSelection()">
+              Confirm Choice & Continue →
+            </button>
+            <button type="button" class="secondary-action-btn" onclick="resetWorkflow()">
+              Cancel & Start Over
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <section id="approvalSection" class="approval-section hidden">
       <div class="approval-icon">👤</div>
       <div class="approval-content">
-        <span class="eyebrow">Human-in-the-Loop</span>
+        <span class="eyebrow">Human-in-the-Loop · Final Review</span>
         <h2>Review the draft itinerary</h2>
         <p id="approvalRequest">
           Approve the draft or provide feedback before the final plan is generated.
@@ -145,6 +253,18 @@
           <button id="reviseBtn" class="revise-btn" onclick="submitApproval(false)">
             Revise Using Feedback
           </button>
+          <button id="changeFlightBtn" type="button" class="secondary-action-btn hidden" onclick="submitApprovalAction('change_flight')">
+            Change Flight
+          </button>
+          <button id="changeAttractionsBtn" type="button" class="secondary-action-btn hidden" onclick="submitApprovalAction('change_attractions')">
+            Change Attractions
+          </button>
+          <button id="changeHotelBtn" type="button" class="secondary-action-btn hidden" onclick="submitApprovalAction('change_hotel')">
+            Change Hotel / Room
+          </button>
+          <button type="button" class="revise-btn" onclick="resetWorkflow()">
+            Cancel & Start Over
+          </button>
         </div>
       </div>
     </section>
@@ -156,10 +276,11 @@
     Built with FastAPI, LangGraph, Groq, PostgreSQL, Tavily, AviationStack and MCP
   </footer>
 
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
-  <script src="/static/script.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked@15.0.7/marked.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js" crossorigin="anonymous"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="anonymous"></script>
+  <script src="/static/script.js?v=9"></script>
 </body>
 </html>

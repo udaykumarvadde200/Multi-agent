@@ -5,3 +5,19 @@ venv/
 ENV/
 env.bak/
 venv.bak/
+
+# Secrets & local state
+.env
+.env.*
+!.env.example
+
+# VCS, caches, tests & archives
+.git
+.gitignore
+__pycache__/
+*.pyc
+.pytest_cache/
+*.zip
+exports/
+docs/
+tests/
